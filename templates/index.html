@@ -1,0 +1,263 @@
+{% extends "base.html" %}
+
+{% block title %}Главная - Программа лояльности{% endblock %}
+
+{% block content %}
+<div class="header">
+    <h1><i class="fas fa-coffee"></i> Программа лояльности</h1>
+    <div>
+        <a href="{{ url_for('history_page') }}" class="btn btn-secondary">
+            <i class="fas fa-history"></i> История
+        </a>
+        <button onclick="showModal('addGuestModal')" class="btn btn-primary">
+            <i class="fas fa-user-plus"></i> Новый гость
+        </button>
+        <a href="{{ url_for('logout') }}" class="btn btn-secondary" style="margin-left: 10px;">
+            <i class="fas fa-sign-out-alt"></i> Выйти
+        </a>
+    </div>
+</div>
+
+<div class="container">
+    <div class="search-box">
+        <input type="text" id="searchInput" placeholder="Поиск по номеру телефона (введите последние 4 цифры или полный номер)" 
+               oninput="searchGuests()">
+        <button onclick="searchGuests()" class="btn btn-primary">
+            <i class="fas fa-search"></i> Поиск
+        </button>
+    </div>
+    
+    <div id="guestsContainer">
+        <!-- Гости будут загружены через JavaScript -->
+    </div>
+</div>
+
+<!-- Модальное окно добавления гостя -->
+<div id="addGuestModal" class="modal">
+    <div class="modal-content">
+        <h2 style="margin-bottom: 1.5rem;">Добавить нового гостя</h2>
+        <form id="addGuestForm">
+            <div class="form-group">
+                <label for="phone">Номер телефона *</label>
+                <input type="tel" id="phone" class="form-control" required 
+                       placeholder="+7XXXXXXXXXX или 8XXXXXXXXXX">
+            </div>
+            <div class="form-group">
+                <label for="name">Имя *</label>
+                <input type="text" id="name" class="form-control" required 
+                       placeholder="Введите имя гостя">
+            </div>
+            <div class="form-group">
+                <label for="birth_date">Дата рождения</label>
+                <input type="date" id="birth_date" class="form-control">
+            </div>
+            <div class="form-group">
+                <label for="balance">Начальный баланс баллов</label>
+                <input type="number" id="balance" class="form-control" value="50" 
+                       min="0" step="0.1">
+            </div>
+            <div class="action-buttons">
+                <button type="button" class="btn btn-secondary" onclick="hideModal('addGuestModal')">
+                    Отмена
+                </button>
+                <button type="submit" class="btn btn-primary">
+                    Добавить
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Модальное окно операций с баллами -->
+<div id="pointsModal" class="modal">
+    <div class="modal-content">
+        <h2 style="margin-bottom: 1.5rem;">Операция с баллами</h2>
+        <div id="guestInfo" style="margin-bottom: 1rem; padding: 1rem; background-color: #f8f9fa; border-radius: 4px;"></div>
+        
+        <div class="tabs">
+            <button class="tab active" onclick="switchTab('accrue')" id="accrueTab">Начислить</button>
+            <button class="tab" onclick="switchTab('deduct')" id="deductTab">Списать</button>
+        </div>
+        
+        <div id="accrueForm" style="display: block;">
+            <form id="accruePointsForm">
+                <div class="form-group">
+                    <label for="purchaseAmount">Сумма покупки (₽)</label>
+                    <input type="number" id="purchaseAmount" class="form-control" 
+                           min="0" step="0.01" placeholder="Введите сумму покупки">
+                    <small style="color: #666;">Будет начислено 5% от суммы покупки</small>
+                </div>
+                <div class="action-buttons">
+                    <button type="button" class="btn btn-secondary" onclick="hideModal('pointsModal')">
+                        Отмена
+                    </button>
+                    <button type="submit" class="btn btn-primary">
+                        Начислить
+                    </button>
+                </div>
+            </form>
+        </div>
+        
+        <div id="deductForm" style="display: none;">
+            <form id="deductPointsForm">
+                <div class="form-group">
+                    <label for="deductAmount">Сумма списания (баллы)</label>
+                    <input type="number" id="deductAmount" class="form-control" 
+                           min="0" step="0.1" placeholder="Введите количество баллов">
+                </div>
+                <div class="action-buttons">
+                    <button type="button" class="btn btn-secondary" onclick="hideModal('pointsModal')">
+                        Отмена
+                    </button>
+                    <button type="submit" class="btn btn-primary">
+                        Списать
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+    let currentGuestId = null;
+    
+    function searchGuests() {
+        const searchTerm = document.getElementById('searchInput').value;
+        fetch('/search_guests', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded',
+            },
+            body: 'search=' + encodeURIComponent(searchTerm)
+        })
+        .then(response => response.json())
+        .then(data => {
+            const container = document.getElementById('guestsContainer');
+            if (data.guests.length === 0) {
+                container.innerHTML = '<p>Гости не найдены</p>';
+                return;
+            }
+            
+            let html = '<div class="table"><table style="width:100%">';
+            html += '<tr><th>Телефон</th><th>Имя</th><th>Баланс</th><th>Дата рождения</th></tr>';
+            
+            data.guests.forEach(guest => {
+                html += `
+                <tr onclick="openPointsModal(${guest.id}, '${guest.phone}', '${guest.name}', ${guest.balance})" 
+                    style="cursor: pointer;">
+                    <td>${guest.phone}</td>
+                    <td>${guest.name}</td>
+                    <td><strong>${guest.balance.toFixed(2)}</strong> баллов</td>
+                    <td>${guest.birth_date || 'Не указана'}</td>
+                </tr>
+                `;
+            });
+            
+            html += '</table></div>';
+            container.innerHTML = html;
+        });
+    }
+    
+    // Загружаем гостей при загрузке страницы
+    document.addEventListener('DOMContentLoaded', function() {
+        searchGuests();
+        
+        // Обработка формы добавления гостя
+        document.getElementById('addGuestForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            const formData = new FormData();
+            formData.append('phone', document.getElementById('phone').value);
+            formData.append('name', document.getElementById('name').value);
+            formData.append('birth_date', document.getElementById('birth_date').value);
+            formData.append('balance', document.getElementById('balance').value);
+            
+            fetch('/add_guest', {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    alert('Гость успешно добавлен!');
+                    hideModal('addGuestModal');
+                    document.getElementById('addGuestForm').reset();
+                    searchGuests();
+                } else {
+                    alert('Ошибка: ' + data.error);
+                }
+            });
+        });
+        
+        // Обработка формы начисления баллов
+        document.getElementById('accruePointsForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            updatePoints('accrue');
+        });
+        
+        // Обработка формы списания баллов
+        document.getElementById('deductPointsForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            updatePoints('deduct');
+        });
+    });
+    
+    function switchTab(tab) {
+        document.getElementById('accrueForm').style.display = tab === 'accrue' ? 'block' : 'none';
+        document.getElementById('deductForm').style.display = tab === 'deduct' ? 'block' : 'none';
+        
+        document.getElementById('accrueTab').classList.toggle('active', tab === 'accrue');
+        document.getElementById('deductTab').classList.toggle('active', tab === 'deduct');
+    }
+    
+    function openPointsModal(guestId, phone, name, balance) {
+        currentGuestId = guestId;
+        document.getElementById('guestInfo').innerHTML = `
+            <strong>Гость:</strong> ${name}<br>
+            <strong>Телефон:</strong> ${phone}<br>
+            <strong>Текущий баланс:</strong> ${balance.toFixed(2)} баллов
+        `;
+        showModal('pointsModal');
+        switchTab('accrue');
+        document.getElementById('purchaseAmount').value = '';
+        document.getElementById('deductAmount').value = '';
+    }
+    
+    function updatePoints(operation) {
+        let amountField, amount;
+        
+        if (operation === 'accrue') {
+            amountField = document.getElementById('purchaseAmount');
+            amount = parseFloat(amountField.value);
+        } else {
+            amountField = document.getElementById('deductAmount');
+            amount = parseFloat(amountField.value);
+        }
+        
+        if (!amount || amount <= 0) {
+            alert('Пожалуйста, введите корректную сумму');
+            return;
+        }
+        
+        const formData = new FormData();
+        formData.append('guest_id', currentGuestId);
+        formData.append('operation', operation);
+        formData.append('amount', amount);
+        
+        fetch('/update_points', {
+            method: 'POST',
+            body: formData
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                alert(`Операция выполнена успешно! Новый баланс: ${data.new_balance.toFixed(2)} баллов`);
+                hideModal('pointsModal');
+                searchGuests();
+            } else {
+                alert('Ошибка: ' + data.error);
+            }
+        });
+    }
+</script>
+{% endblock %}

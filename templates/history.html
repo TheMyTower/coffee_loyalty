@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+
+{% block title %}История операций{% endblock %}
+
+{% block content %}
+<div class="header">
+    <h1><i class="fas fa-history"></i> История операций</h1>
+    <div>
+        <a href="{{ url_for('index') }}" class="btn btn-secondary">
+            <i class="fas fa-home"></i> На главную
+        </a>
+        <a href="{{ url_for('logout') }}" class="btn btn-secondary" style="margin-left: 10px;">
+            <i class="fas fa-sign-out-alt"></i> Выйти
+        </a>
+    </div>
+</div>
+
+<div class="container">
+    <h2 style="margin-bottom: 2rem;">Последние 10 операций</h2>
+    
+    <div id="historyContainer">
+        <!-- История будет загружена через JavaScript -->
+    </div>
+</div>
+
+<script>
+    function loadHistory() {
+        fetch('/get_global_history')
+        .then(response => response.json())
+        .then(data => {
+            const container = document.getElementById('historyContainer');
+            
+            if (data.history.length === 0) {
+                container.innerHTML = '<p>История операций пуста</p>';
+                return;
+            }
+            
+            let html = '';
+            data.history.forEach(record => {
+                let actionText = '';
+                let amountColor = '';
+                
+                switch(record.action) {
+                    case 'add':
+                        actionText = 'Добавление гостя';
+                        amountColor = '#28a745';
+                        break;
+                    case 'accrue':
+                        actionText = 'Начисление баллов';
+                        amountColor = '#007bff';
+                        break;
+                    case 'deduct':
+                        actionText = 'Списание баллов';
+                        amountColor = '#dc3545';
+                        break;
+                }
+                
+                html += `
+                <div class="history-item">
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
+                        <strong>${actionText}</strong>
+                        <span style="color: ${amountColor}; font-weight: bold;">
+                            ${record.amount > 0 ? '+' : ''}${record.amount.toFixed(2)}
+                        </span>
+                    </div>
+                    <div style="color: #666; font-size: 0.9rem;">
+                        Гость: ${record.guest_name} (${record.guest_phone})<br>
+                        Администратор: ${record.admin_name}<br>
+                        Дата: ${record.timestamp}
+                    </div>
+                </div>
+                `;
+            });
+            
+            container.innerHTML = html;
+        });
+    }
+    
+    document.addEventListener('DOMContentLoaded', function() {
+        loadHistory();
+    });
+</script>
+{% endblock %}
